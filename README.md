@@ -7,8 +7,8 @@
   <a href="https://github.com/AdriFOG/MediaBloom-iOS/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/AdriFOG/MediaBloom-iOS?color=8b5cf6&label=release"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/AdriFOG/MediaBloom-iOS/releases/download/v2.4.0/MediaBloom-SideStore-unsigned.ipa"><strong>Download IPA</strong></a> ·
-  <a href="https://github.com/AdriFOG/MediaBloom-iOS/releases/tag/v2.4.0">Release notes</a>
+  <a href="https://github.com/AdriFOG/MediaBloom-iOS/releases/download/v2.4.1/MediaBloom-SideStore-unsigned.ipa"><strong>Download IPA</strong></a> ·
+  <a href="https://github.com/AdriFOG/MediaBloom-iOS/releases/tag/v2.4.1">Release notes</a>
 </p>
 
 ## Capturas reales / Screenshots 📱
@@ -48,6 +48,12 @@
 
 <p align="center"><sub>Toca una imagen para verla completa · Tap a screenshot to open it. Fotos reales del proyecto, optimizadas para carga rápida / Real screenshots, optimized for fast loading.</sub></p>
 
+## MediaBloom 2.4.1 — Integración con GameBox / GameBox integration
+
+**Español:** GameBox puede mostrar canción, portada y progreso, y ajustar el volumen de YouTube Music por separado con BloomAudio. Pausa y reanudación son experimentales y requieren un reproductor compatible; no se incluye cambio de pista.
+
+**English:** GameBox can show track information and artwork and adjust YouTube Music volume independently with BloomAudio. Play/pause is experimental and requires a compatible player; track skipping is not supported.
+
 ## MediaBloom 2.4 — What's New / Novedades
 
 **Español:** MediaBloom Edge estrena una muesca flotante con animación gelatinosa, menú de volumen individual y hasta **4 aplicaciones personalizables**. Music Haptics incluye mejoras de búsqueda y sincronización, con un indicador de progreso que desaparece al terminar y puede ocultarse deslizando. El launcher ahora permite elegir aplicaciones compartidas de BloomBox, y crear accesos directos al inicio del iPhone mediante **perfiles WebClip**, usando el enlace exclusivo `bloomboxmedia://`.
@@ -64,7 +70,7 @@ MediaBloom's new app icon features Bloom wearing headphones, with ten vector lay
 
 The signed-ready (unsigned) IPA is published in **Releases**, and Actions also produces experimental artifacts named
 **MediaBloom-SideStore-unsigned.ipa**. It is intended to be signed with SideStore
-or a compatible installer before installation. The current stable release is **v2.4.0 — Edge + Music Haptics + WebClips**.
+or a compatible installer before installation. The current stable release is **v2.4.1 — GameBox integration**.
 
 - Standalone host ID: `com.kdt.BloomBoxMedia`
 - Standalone launch URL: `bloomboxmedia://`

@@ -397,3 +397,69 @@ jobs:
             - Existing music discovery, customization, independent BloomAudio and SideStore compatibility are preserved.
 
             Only shared, unlocked apps can be launched by MediaBloom. Private app data is not copied. This is a separate unsigned multimedia host requiring compatible App Group signing, not a games launcher.
+
+  publish-v241:
+    name: Publish MediaBloom v2.4.1
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      startsWith(github.event.head_commit.message, 'release: MediaBloom v2.4.1')
+    needs: build-media
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified standalone IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: MediaBloom-SideStore-unsigned.ipa
+          path: release
+
+      - name: Verify release identity and generate checksum
+        run: |
+          set -euo pipefail
+          test -s release/MediaBloom-SideStore-unsigned.ipa
+          unzip -tq release/MediaBloom-SideStore-unsigned.ipa
+          python3 - <<'PY'
+          import plistlib
+          import zipfile
+          with zipfile.ZipFile("release/MediaBloom-SideStore-unsigned.ipa") as z:
+              info = plistlib.loads(z.read("Payload/LiveContainer.app/Info.plist"))
+          assert info["CFBundleIdentifier"] == "com.kdt.BloomBoxMedia"
+          assert info["CFBundleShortVersionString"] == "2.4.1"
+          assert int(info["CFBundleVersion"]) >= 34001
+          assert info["CFBundleURLTypes"][0]["CFBundleURLSchemes"] == ["bloomboxmedia"]
+          PY
+          (cd release && sha256sum MediaBloom-SideStore-unsigned.ipa > SHA256SUMS.txt)
+
+      - name: Release MediaBloom v2.4.1
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.4.1
+          name: "MediaBloom 2.4.1 — Integración con GameBox"
+          target_commitish: ${{ github.sha }}
+          prerelease: false
+          draft: false
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: |
+            release/MediaBloom-SideStore-unsigned.ipa
+            release/SHA256SUMS.txt
+          body: |
+            ## MediaBloom 2.4.1 — GameBox 🎧
+
+            - Comparte canción, artista, portada y progreso con versiones compatibles de GameBox.
+            - BloomAudio permite ajustar solo el volumen de YouTube Music desde GameBox, sin cambiar el volumen del juego ni el del iPhone.
+            - Pausa y reanudación son experimentales y solo aparecen cuando se identifica un reproductor compatible. Algunas versiones ofrecen solo volumen; anterior y siguiente no están disponibles.
+            - Se conservan Edge, Music Haptics, los accesos WebClip y la instalación independiente.
+
+            IPA sin firmar para SideStore u otro firmador compatible. Activa BloomAudio y abre YouTube Music desde MediaBloom. La integración requiere una versión compatible de BloomBox y el mismo App Group autorizado. Esta release no actualiza BloomBox.
+
+            ## English
+
+            - Shares track, artist, artwork and progress with compatible GameBox builds.
+            - BloomAudio adjusts YouTube Music independently, without changing game or device volume.
+            - Play/pause is experimental and only enabled for an identified player. Some versions expose volume only; track skipping is not available.
+            - Edge, Music Haptics, WebClips and standalone installation are unchanged.
+
+            Unsigned IPA for SideStore or another compatible signer. Enable BloomAudio and open YouTube Music through MediaBloom. GameBox integration requires a compatible BloomBox build and the same authorized App Group.
