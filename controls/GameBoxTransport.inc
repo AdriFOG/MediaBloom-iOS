@@ -10,17 +10,23 @@
 @property(nonatomic, copy) NSDictionary *pending;
 @property(nonatomic, copy) NSString *ackID;
 @property(nonatomic, copy) NSString *ackStatus;
+@property(nonatomic, copy) NSString *pauseDiagnostic;
 @end
 
 @implementation MBGameBoxTransport
 - (AVPlayer *)playerForSong:(NSArray *)song duration:(double)duration position:(double)position rate:(double)rate {
+    self.pauseDiagnostic = @"audio_disabled";
     if (![NSUserDefaults.lcSharedDefaults boolForKey:@"MediaBloomAudioProbeEnabledV1"]) return nil;
+    NSUInteger playerCount = 0;
+    NSUInteger readyCount = 0;
     AVPlayer *candidate = nil;
     for (id object in gMBAudioObjects.allObjects) {
         if (![object isKindOfClass:AVPlayer.class]) continue;
+        ++playerCount;
         AVPlayer *player = object;
         AVPlayerItem *item = player.currentItem;
         if (!item || item.status != AVPlayerItemStatusReadyToPlay) continue;
+        ++readyCount;
         double length = CMTimeGetSeconds(item.duration);
         double time = CMTimeGetSeconds(player.currentTime);
         if (!isfinite(length) || !isfinite(time) || !isfinite(duration) || duration <= 0 ||
@@ -28,9 +34,14 @@
         BOOL bound = self.player == player && self.item == item && [self.song isEqual:song];
         if (!bound && (!isfinite(position) || fabs(time - position) > 3 ||
             !isfinite(rate) || fabs(player.rate - rate) > 0.05)) continue;
-        if (candidate) return nil;
+        if (candidate) {
+            self.pauseDiagnostic = @"ambiguous";
+            return nil;
+        }
         candidate = player;
     }
+    self.pauseDiagnostic = candidate ? nil : (playerCount == 0 ? @"no_avplayer" :
+        (readyCount == 0 ? @"player_not_ready" : @"timeline_mismatch"));
     return candidate;
 }
 
@@ -53,6 +64,11 @@
     }
     BOOL playing = player && player.timeControlStatus == AVPlayerTimeControlStatusPlaying;
     BOOL paused = player && player.timeControlStatus == AVPlayerTimeControlStatusPaused;
+    if (self.pauseDiagnostic) {
+        data[@"pauseDiagnostic"] = self.pauseDiagnostic;
+    } else if (!playing && !paused) {
+        data[@"pauseDiagnostic"] = @"player_waiting";
+    }
     BOOL awaiting = self.pending != nil;
     NSDictionary *request = self.pending;
     if (!awaiting && self.ticket) {
