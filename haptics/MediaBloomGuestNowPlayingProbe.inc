@@ -100,7 +100,7 @@ static void MBGuestInspectNowPlaying(void) {
 }
 
 // GameBox bridge V1: independent of the opt-in Music Haptics probe.
-// Read-only; no background task, audio session, account data or remote command.
+// Local opt-in bridge; no background task, audio session, account data or network.
 static NSURL *MBGameBoxBridgeRoot(void) {
     Class cls = NSClassFromString(@"LCSharedUtils");
     SEL sel = NSSelectorFromString(@"appGroupPath");
@@ -115,6 +115,32 @@ static NSNumber *MBGameBoxNumber(NSDictionary *info, const char *symbol) {
     return [value isKindOfClass:NSNumber.class] && isfinite([value doubleValue]) ? value : nil;
 }
 
+// Independent from transport: BloomAudio can adjust several player types.
+static NSArray *MBGameBoxVolumePlayers(void) {
+    if (![gMBAudioGuest isEqualToString:@"com.google.ios.youtubemusic"] ||
+        ![NSUserDefaults.lcSharedDefaults boolForKey:@"MediaBloomAudioProbeEnabledV1"]) return @[];
+    Class av = NSClassFromString(@"AVPlayer");
+    Class file = NSClassFromString(@"AVAudioPlayer");
+    Class renderer = NSClassFromString(@"AVSampleBufferAudioRenderer");
+    NSMutableArray *players = [NSMutableArray new];
+    for (id player in gMBAudioObjects.allObjects) {
+        if ((gMBAudioAVPlayerSetVolume && [player isKindOfClass:av]) ||
+            (gMBAudioAVAudioPlayerSetVolume && [player isKindOfClass:file]) ||
+            (gMBAudioAVRendererSetVolume && [player isKindOfClass:renderer])) [players addObject:player];
+    }
+    return players;
+}
+
+static NSDictionary *MBGameBoxReadVolumeRequest(NSURL *url) {
+    NSNumber *size = nil;
+    if (![url getResourceValue:&size forKey:NSURLFileSizeKey error:nil] ||
+        size.unsignedIntegerValue == 0 || size.unsignedIntegerValue > 2048) return nil;
+    NSData *bytes = [NSData dataWithContentsOfURL:url];
+    if (!bytes.length || bytes.length > 2048) return nil;
+    id plist = [NSPropertyListSerialization propertyListWithData:bytes options:0 format:nil error:nil];
+    return [plist isKindOfClass:NSDictionary.class] ? plist : nil;
+}
+
 static void MBInstallGameBoxBridge(void) {
     if (!MBIsMediaHost()) return;
     NSString *source = NSUserDefaults.lcGuestAppId.lowercaseString;
@@ -126,6 +152,9 @@ static void MBInstallGameBoxBridge(void) {
         NSURL *enabled = [root URLByAppendingPathComponent:@"MediaBloomGameBoxV1.enabled"];
         NSURL *snapshot = [root URLByAppendingPathComponent:@"MediaBloomGameBoxV1.plist"];
         NSURL *command = [root URLByAppendingPathComponent:@"MediaBloomGameBoxV2.command"];
+        NSURL *volumeURL = [root URLByAppendingPathComponent:@"MediaBloomGameBoxV1.volume"];
+        __block NSString *volumeTicket = nil;
+        __block NSString *volumeAckID = nil;
         __block MBGameBoxTransport *transport = nil;
         __block NSDictionary *lastIdentity = nil;
         __block NSDate *positionAt = nil;
@@ -133,6 +162,7 @@ static void MBInstallGameBoxBridge(void) {
         void (^sample)(void) = ^{
             if (![NSFileManager.defaultManager fileExistsAtPath:enabled.path]) {
                 lastIdentity = nil; positionAt = nil; cover = nil; transport = nil;
+                volumeTicket = nil; volumeAckID = nil;
                 return;
             }
             Class cls = NSClassFromString(@"MPNowPlayingInfoCenter");
@@ -185,6 +215,34 @@ static void MBInstallGameBoxBridge(void) {
             if ([source isEqualToString:@"com.google.ios.youtubemusic"]) {
                 if (!transport) transport = [MBGameBoxTransport new];
                 [transport sample:data commandURL:command];
+                NSArray *players = MBGameBoxVolumePlayers();
+                if (players.count) {
+                    if (!volumeTicket) volumeTicket = NSUUID.UUID.UUIDString;
+                    NSDictionary *request = MBGameBoxReadVolumeRequest(volumeURL);
+                    NSDate *issued = request[@"issuedAt"];
+                    NSString *identifier = request[@"id"];
+                    NSNumber *asked = request[@"level"];
+                    double age = [issued isKindOfClass:NSDate.class] ? [now timeIntervalSinceDate:issued] : -1;
+                    double level = [asked isKindOfClass:NSNumber.class] ? asked.doubleValue : NAN;
+                    if ([volumeTicket isEqual:request[@"ticket"]] && age >= 0 && age < 8 &&
+                        isfinite(level) && level >= 0 && level <= 1 &&
+                        [identifier isKindOfClass:NSString.class] && [[NSUUID alloc] initWithUUIDString:identifier]) {
+                        volumeTicket = NSUUID.UUID.UUIDString;
+                        [NSUserDefaults.lcSharedDefaults setFloat:(float)level
+                            forKey:[@"MediaBloomAudioGainV1." stringByAppendingString:source]];
+                        [NSUserDefaults.lcSharedDefaults synchronize];
+                        MBApplyLiveGain();
+                        volumeAckID = identifier;
+                    }
+                    id saved = [NSUserDefaults.lcSharedDefaults objectForKey:
+                        [@"MediaBloomAudioGainV1." stringByAppendingString:source]];
+                    data[@"volumeLevel"] = @([saved isKindOfClass:NSNumber.class] ? MBClampVolume([saved floatValue]) : 1.0f);
+                    data[@"volumeTicket"] = volumeTicket;
+                    if (volumeAckID) data[@"volumeAckID"] = volumeAckID;
+                } else {
+                    volumeTicket = nil;
+                    volumeAckID = nil;
+                }
             }
             if (cover) data[@"artwork"] = cover;
             if ([NSFileManager.defaultManager fileExistsAtPath:enabled.path]) {

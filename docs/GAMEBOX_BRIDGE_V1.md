@@ -9,3 +9,9 @@ Test with both branch builds signed by the same SideStore identity: open GameBox
 GameBox can send play or pause when the YouTube Music guest advertises a one-use ticket. Enable BloomAudio in MediaBloom before starting the guest. The same signed App Group and the existing opt-in tracker's unique, ready AVPlayer/item must match Now Playing time and duration. No match, ambiguous players, a suspended guest, and other services do not gain controls. The guest consumes the ticket before calling AVPlayer, then samples timeControlStatus on its ordinary heartbeat. A new item invalidates its ticket, and an eight-second deadline bounds every command. Queue skips have no supported queue owner here.
 
 Device gate: play in YouTube Music, open the GameBox card, pause, wait for confirmation and listen, then resume. Repeat after background suspension and with BloomAudio disabled. CI exercises the decision function and builds the IPA. Audibility and the specific playback backend of an installed YouTube Music version require the signed iPhone pair.
+
+## YouTube Music volume
+
+Volume uses a separate eight-second, one-use local request. When BloomAudio is enabled and has a supported tracked player, the guest accepts a bounded per-app level and confirms after invoking the in-process setters. This never writes the system or master volume and does not require a Pause ticket. No extra timer or wake-up is added. An acknowledgement reports setter application, not measured audibility.
+
+On iPhone, keep the same YouTube Music track playing, return to GameBox, lower the volume and listen without changing tracks or opening MediaBloom. Check that game audio stays unchanged, that pausing support is independent, and that disabled or suspended guests do not confirm a change.
