@@ -4,6 +4,7 @@
 #import <Foundation/Foundation.h>
 #import <objc/message.h>
 #include <dlfcn.h>
+#include <math.h>
 
 static NSString * const kMBGuestProbeEnabled = @"MediaBloomHapticsGuestCaptureV1";
 static NSString * const kMBGuestProbeSamples = @"MediaBloomHapticsGuestSamplesV1";
@@ -98,7 +99,101 @@ static void MBGuestInspectNowPlaying(void) {
     [shared synchronize];
 }
 
+// GameBox bridge V1: independent of the opt-in Music Haptics probe.
+// Read-only; no background task, audio session, account data or remote command.
+static NSURL *MBGameBoxBridgeRoot(void) {
+    Class cls = NSClassFromString(@"LCSharedUtils");
+    SEL sel = NSSelectorFromString(@"appGroupPath");
+    if (![cls respondsToSelector:sel]) return nil;
+    NSURL *group = ((id (*)(id, SEL))objc_msgSend)(cls, sel);
+    return [group isFileURL] ? group : nil;
+}
+
+static NSNumber *MBGameBoxNumber(NSDictionary *info, const char *symbol) {
+    NSString *key = MBGuestStringSymbol(symbol);
+    id value = key ? info[key] : nil;
+    return [value isKindOfClass:NSNumber.class] && isfinite([value doubleValue]) ? value : nil;
+}
+
+static void MBInstallGameBoxBridge(void) {
+    if (!MBIsMediaHost()) return;
+    NSString *source = NSUserDefaults.lcGuestAppId.lowercaseString;
+    if (![@[@"com.google.ios.youtubemusic", @"com.spotify.client", @"com.apple.music"] containsObject:source ?: @""]) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        dlopen("/System/Library/Frameworks/MediaPlayer.framework/MediaPlayer", RTLD_LAZY);
+        NSURL *root = MBGameBoxBridgeRoot();
+        if (!root) return;
+        NSURL *enabled = [root URLByAppendingPathComponent:@"MediaBloomGameBoxV1.enabled"];
+        NSURL *snapshot = [root URLByAppendingPathComponent:@"MediaBloomGameBoxV1.plist"];
+        __block NSDictionary *lastIdentity = nil;
+        __block NSDate *positionAt = nil;
+        __block NSData *cover = nil;
+        void (^sample)(void) = ^{
+            if (![NSFileManager.defaultManager fileExistsAtPath:enabled.path]) {
+                lastIdentity = nil; positionAt = nil; cover = nil;
+                return;
+            }
+            Class cls = NSClassFromString(@"MPNowPlayingInfoCenter");
+            SEL centerSel = NSSelectorFromString(@"defaultCenter");
+            SEL infoSel = NSSelectorFromString(@"nowPlayingInfo");
+            if (![cls respondsToSelector:centerSel]) return;
+            id center = ((id (*)(id, SEL))objc_msgSend)(cls, centerSel);
+            if (![center respondsToSelector:infoSel]) return;
+            NSDictionary *info = ((id (*)(id, SEL))objc_msgSend)(center, infoSel);
+            if (![info isKindOfClass:NSDictionary.class]) return;
+            NSString *title = MBGuestString(info, MBGuestStringSymbol("MPMediaItemPropertyTitle"));
+            NSString *artist = MBGuestString(info, MBGuestStringSymbol("MPMediaItemPropertyArtist"));
+            if (!title.length) return; // Preserve last song, do not refresh its timestamp.
+            NSNumber *duration = MBGameBoxNumber(info, "MPMediaItemPropertyPlaybackDuration");
+            NSNumber *position = MBGameBoxNumber(info, "MPNowPlayingInfoPropertyElapsedPlaybackTime");
+            NSNumber *rate = MBGameBoxNumber(info, "MPNowPlayingInfoPropertyPlaybackRate");
+            if (duration.doubleValue <= 0) duration = nil;
+            if (position.doubleValue < 0) position = nil;
+            if (rate.doubleValue < 0 || rate.doubleValue > 4) rate = nil;
+            NSDate *now = NSDate.date;
+            NSDictionary *identity = @{@"title":title, @"artist":artist, @"duration":duration ?: NSNull.null,
+                @"position":position ?: NSNull.null, @"rate":rate ?: NSNull.null};
+            BOOL changedSong = ![lastIdentity[@"title"] isEqual:title] || ![lastIdentity[@"artist"] isEqual:artist];
+            if (![lastIdentity isEqual:identity] || !positionAt) positionAt = now;
+            if (changedSong) cover = nil;
+            if (!cover) {
+                NSString *key = MBGuestStringSymbol("MPMediaItemPropertyArtwork");
+                id artwork = key ? info[key] : nil;
+                SEL imageSel = NSSelectorFromString(@"imageWithSize:");
+                if ([artwork respondsToSelector:imageSel]) {
+                    UIImage *image = ((id (*)(id, SEL, CGSize))objc_msgSend)(artwork, imageSel, CGSizeMake(160,160));
+                    if ([image isKindOfClass:UIImage.class]) {
+                        UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+                        format.scale = 1;
+                        UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(160,160) format:format];
+                        UIImage *small = [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+                            [image drawInRect:CGRectMake(0,0,160,160)];
+                        }];
+                        NSData *jpeg = UIImageJPEGRepresentation(small, 0.65);
+                        if (jpeg.length && jpeg.length <= 65536) cover = jpeg;
+                    }
+                }
+            }
+            lastIdentity = identity;
+            NSMutableDictionary *data = [@{@"version":@1, @"source":source, @"title":title,
+                @"artist":artist, @"updatedAt":now, @"positionAt":positionAt} mutableCopy];
+            if (duration) data[@"duration"] = duration;
+            if (position) data[@"position"] = position;
+            if (rate) data[@"rate"] = rate;
+            if (cover) data[@"artwork"] = cover;
+            if ([NSFileManager.defaultManager fileExistsAtPath:enabled.path]) {
+                NSData *payload = [NSPropertyListSerialization dataWithPropertyList:data
+                    format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+                [payload writeToURL:snapshot options:NSDataWritingAtomic error:nil];
+            }
+        };
+        sample();
+        [NSTimer scheduledTimerWithTimeInterval:2 repeats:YES block:^(NSTimer *timer) { sample(); }];
+    });
+}
+
 static void MBInstallGuestHapticsProbe(void) {
+    MBInstallGameBoxBridge();
     if (!MBIsMediaHost()) return; // Never activate in original BloomBox.
     NSString *guest = NSUserDefaults.lcGuestAppId.lowercaseString;
     if (![guest isEqualToString:@"com.google.ios.youtubemusic"]) return;
