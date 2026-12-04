@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feature/gamebox-media-bridge
   pull_request:
     branches:
       - main
@@ -99,6 +100,11 @@ jobs:
 
       - name: Validate Apple Music Haptics guest integration and opt-in safety
         run: python3 ../media-tools/tests/test_haptics_probe.py
+
+      - name: Test GameBox command decisions
+        run: |
+          cc -Wall -Werror ../media-tools/tests/test_gamebox_transport.c -o "$RUNNER_TEMP/transport"
+          "$RUNNER_TEMP/transport"
 
       - name: Swift syntax check of responsive UI sources
         run: xcrun swiftc -frontend -parse ../media-tools/ui/MediaBloomHomeView.swift ../media-tools/ui/MediaBloomHomeBridge.swift ../media-tools/ui/MediaBloomReferenceView.swift ../media-tools/ui/MediaBloomAppearance.swift ../media-tools/ui/MediaBloomMusicDiscovery.swift ../media-tools/ui/MediaBloomHaptics.swift

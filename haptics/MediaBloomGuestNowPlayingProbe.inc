@@ -125,12 +125,14 @@ static void MBInstallGameBoxBridge(void) {
         if (!root) return;
         NSURL *enabled = [root URLByAppendingPathComponent:@"MediaBloomGameBoxV1.enabled"];
         NSURL *snapshot = [root URLByAppendingPathComponent:@"MediaBloomGameBoxV1.plist"];
+        NSURL *command = [root URLByAppendingPathComponent:@"MediaBloomGameBoxV2.command"];
+        __block MBGameBoxTransport *transport = nil;
         __block NSDictionary *lastIdentity = nil;
         __block NSDate *positionAt = nil;
         __block NSData *cover = nil;
         void (^sample)(void) = ^{
             if (![NSFileManager.defaultManager fileExistsAtPath:enabled.path]) {
-                lastIdentity = nil; positionAt = nil; cover = nil;
+                lastIdentity = nil; positionAt = nil; cover = nil; transport = nil;
                 return;
             }
             Class cls = NSClassFromString(@"MPNowPlayingInfoCenter");
@@ -180,6 +182,10 @@ static void MBInstallGameBoxBridge(void) {
             if (duration) data[@"duration"] = duration;
             if (position) data[@"position"] = position;
             if (rate) data[@"rate"] = rate;
+            if ([source isEqualToString:@"com.google.ios.youtubemusic"]) {
+                if (!transport) transport = [MBGameBoxTransport new];
+                [transport sample:data commandURL:command];
+            }
             if (cover) data[@"artwork"] = cover;
             if ([NSFileManager.defaultManager fileExistsAtPath:enabled.path]) {
                 NSData *payload = [NSPropertyListSerialization dataWithPropertyList:data

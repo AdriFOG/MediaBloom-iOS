@@ -41,6 +41,9 @@ def main():
     loader_path = Path("TweakLoader/TweakLoader.m")
     loader = loader_path.read_text(encoding="utf-8")
     guest_probe = Path("../media-tools/haptics/MediaBloomGuestNowPlayingProbe.inc").read_text(encoding="utf-8")
+    transport = Path("../media-tools/controls/GameBoxTransport.h").read_text().replace("#pragma once", "")
+    transport += "\n" + Path("../media-tools/controls/GameBoxTransport.inc").read_text()
+    guest_probe = transport + "\n" + guest_probe
     guest_official = Path("../media-tools/haptics/MediaBloomGuestOfficialHaptics.inc").read_text(encoding="utf-8")
     guest_deezer = Path("../media-tools/haptics/MediaBloomGuestDeezerFallback.inc").read_text(encoding="utf-8")
     guest_overlay = Path("../media-tools/haptics/MediaBloomGuestHapticsOverlay.inc").read_text(encoding="utf-8")
