@@ -105,6 +105,9 @@ jobs:
         run: |
           cc -Wall -Werror ../media-tools/tests/test_gamebox_transport.c -o "$RUNNER_TEMP/transport"
           "$RUNNER_TEMP/transport"
+          clang -fobjc-arc -fmodules -framework AVFoundation -framework MediaPlayer -framework CoreMedia -framework Foundation ../media-tools/tests/test_gamebox_players.m -o "$RUNNER_TEMP/test-players"
+          python3 -c 'import sys,wave; w=wave.open(sys.argv[1],"wb"); w.setparams((1,2,8000,0,"NONE","")); w.writeframes(bytes(16000)); w.close()' "$RUNNER_TEMP/test.wav"
+          "$RUNNER_TEMP/test-players" ../media-tools/tests/bridge-clock.mp4 "$RUNNER_TEMP/test.wav" "$RUNNER_TEMP/player-command.plist"
 
       - name: Swift syntax check of responsive UI sources
         run: xcrun swiftc -frontend -parse ../media-tools/ui/MediaBloomHomeView.swift ../media-tools/ui/MediaBloomHomeBridge.swift ../media-tools/ui/MediaBloomReferenceView.swift ../media-tools/ui/MediaBloomAppearance.swift ../media-tools/ui/MediaBloomMusicDiscovery.swift ../media-tools/ui/MediaBloomHaptics.swift
