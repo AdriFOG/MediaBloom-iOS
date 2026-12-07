@@ -100,8 +100,8 @@ def main() -> None:
     info["CFBundleName"] = "BloomBox Media"
     # Independent MediaBloom version. The upstream BloomBox host provides
     # 3.3.1/33001; keep a higher build number for existing installations.
-    info["CFBundleShortVersionString"] = "2.4.1"
-    info["CFBundleVersion"] = "34001"
+    info["CFBundleShortVersionString"] = "2.5.0"
+    info["CFBundleVersion"] = "35000"
     info["BloomBoxMediaEdition"] = True
     info["LSApplicationCategoryType"] = "public.app-category.entertainment"
     info["GCSupportsGameMode"] = False

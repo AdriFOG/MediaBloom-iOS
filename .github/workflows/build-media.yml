@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/gamebox-media-bridge
+      - feature/mediabloom-universal-engine
   pull_request:
     branches:
       - main
@@ -134,6 +135,12 @@ jobs:
           assert 'com.google.ios.youtubemusic' in tweak
           print("PASS: media-only, opt-in, per-app BloomAudio prototype")
           PY
+
+      - name: Apply universal engine and safe-mode controls
+        run: python3 ../media-tools/scripts/apply_universal_engine.py
+
+      - name: Parse final universal Swift source
+        run: xcrun swiftc -frontend -parse LiveContainerSwiftUI/Views/BloomBox/BloomBoxLauncherRoot.swift
 
       - name: Validate isolated identifiers BEFORE compiling
         run: |

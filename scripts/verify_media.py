@@ -31,11 +31,11 @@ def check(ipa: Path) -> None:
         assert app_id == MEDIA_ID, f"Unsafe host identifier: {app_id!r}"
         assert app_id not in DISALLOWED_IDS
         assert info.get("CFBundleDisplayName") == "BloomBox Media"
-        assert info.get("CFBundleShortVersionString") == "2.4.1", (
-            "MediaBloom release must report v2.4.1, not the inherited BloomBox version",
+        assert info.get("CFBundleShortVersionString") == "2.5.0", (
+            "MediaBloom release must report v2.5.0, not the inherited BloomBox version",
             info.get("CFBundleShortVersionString"),
         )
-        assert int(info.get("CFBundleVersion", 0)) >= 34001, (
+        assert int(info.get("CFBundleVersion", 0)) >= 35000, (
             "Build number must be newer than existing MediaBloom installs",
             info.get("CFBundleVersion"),
         )
