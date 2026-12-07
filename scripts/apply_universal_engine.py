@@ -170,6 +170,15 @@ static IMP gMBAudioPlayAtTime;""")
             'if (!MBUniversalAudioEnabled(gMBAudioGuest)) return 1.0f;')
     s = one(s, 'if (![NSUserDefaults.lcSharedDefaults boolForKey:@"MediaBloomAudioProbeEnabledV1"]) {',
             'if (!MBUniversalAudioEnabled(guest)) {')
+    # Preserve a player's existing internal volume when playback starts before
+    # it has called a setter we observe. Never assume 100% for these players.
+    s = one(s, '    return stored ? MBClampVolume(stored.floatValue) : 1.0f;',
+            '''    if (stored) return MBClampVolume(stored.floatValue);
+    SEL getter = NSSelectorFromString(@"volume");
+    float base = [player respondsToSelector:getter]
+        ? MBClampVolume(((float(*)(id,SEL))objc_msgSend)(player, getter)) : 1.0f;
+    objc_setAssociatedObject(player, &kMBAudioBaseVolumeKey, @(base), OBJC_ASSOCIATION_RETAIN);
+    return base;''')
     s = one(s, '    if (gMBAudioAVPlayerSetVolume && [player isKindOfClass:avPlayer]) {',
             '''    Class mixer = NSClassFromString(@"AVAudioMixerNode");
     if (gMBAudioMixerSetVolume && mixer && [player isKindOfClass:mixer]) {
@@ -219,7 +228,7 @@ static IMP gMBAudioPlayAtTime;""")
     if (!MBMHSystemEnabled()) return;
     NSString *rateKey = MBGuestStringSymbol("MPNowPlayingInfoPropertyPlaybackRate");
     id rate = rateKey.length ? info[rateKey] : nil;
-    if (![rate respondsToSelector:@selector(doubleValue)] || [rate doubleValue] <= 0.0) return;''')
+    if ([rate respondsToSelector:@selector(doubleValue)] && [rate doubleValue] <= 0.0) return;''')
     # Preserve GameBox source and transport restrictions; safe mode bypasses it.
     s = one(s, '    NSString *source = NSUserDefaults.lcGuestAppId.lowercaseString;',
             '''    NSString *source = NSUserDefaults.lcGuestAppId.lowercaseString;
@@ -233,6 +242,12 @@ static IMP gMBAudioPlayAtTime;""")
     # Local volume support can now include the main engine mixer.
     s = one(s, '(gMBAudioAVPlayerSetVolume || gMBAudioAVAudioPlayerSetVolume || gMBAudioAVRendererSetVolume);',
             '(gMBAudioAVPlayerSetVolume || gMBAudioAVAudioPlayerSetVolume || gMBAudioAVRendererSetVolume || gMBAudioMixerSetVolume);')
+    # A loaded framework is not proof that the guest is using it. Keep the
+    # controls disabled until an actual compatible player has been observed.
+    s = one(s, 'return gMBAudioGuest.length && gMBAudioObjects != nil &&',
+            'return gMBAudioGuest.length && gMBAudioObjects.count > 0 &&')
+    s = one(s, 'self.volumeUnavailable.text = MBIsSupportedGuest(guest) ? @"Activa BloomAudio" : @"No compatible";',
+            'self.volumeUnavailable.text = !MBUniversalAudioEnabled(guest) ? @"Activa BloomAudio" : @"Esperando reproductor compatible";')
     # A manual media tag also makes newly admitted guests eligible for Edge.
     s = one(s, '    if (!found) return;\n    dispatch_async(dispatch_get_main_queue(), ^{\n        MBEnsureGuestEdge();',
             '    if (!found && !MBIsSupportedGuest(guest)) return;\n    dispatch_async(dispatch_get_main_queue(), ^{\n        MBEnsureGuestEdge();')
