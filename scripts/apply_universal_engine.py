@@ -23,6 +23,7 @@ def subone(pattern, replacement, source):
     return source
 
 PREFS = r'''
+#include <objc/message.h>
 // Universal defaults are on when absent, but explicit user choices win.
 static BOOL MBUniversalDefaultOn(NSUserDefaults *defaults, NSString *key) {
     id value = [defaults objectForKey:key];
@@ -204,16 +205,18 @@ static IMP gMBAudioPlayAtTime;""")
     s = one(s, '''    return MBUniversalDefaultOn(shared, kMBGuestProbeEnabled) &&
            [shared boolForKey:kMBMHEnabledKey];''',
             '''    return MBUniversalHapticsEnabled(NSUserDefaults.lcGuestAppId);''')
-    s = s.replace('if (!MBUniversalDefaultOn(shared, kMBGuestProbeEnabled])', 'if (!MBUniversalDefaultOn(shared, kMBGuestProbeEnabled))')
     s = s.replace('if (!MBUniversalDefaultOn(shared, kMBGuestProbeEnabled)) return;',
                   'if (!MBUniversalHapticsEnabled(NSUserDefaults.lcGuestAppId)) return;')
     s = s.replace('if (!MBUniversalDefaultOn(shared, kMBGuestProbeEnabled)) {',
                   'if (!MBUniversalHapticsEnabled(NSUserDefaults.lcGuestAppId)) {')
+    s = s.replace('if (!MBUniversalDefaultOn(shared, kMBGuestProbeEnabled) ||',
+                  'if (!MBUniversalHapticsEnabled(NSUserDefaults.lcGuestAppId) ||')
     s = s.replace('Guest probe loaded in YouTube Music', 'Guest probe loaded in MediaBloom player')
     s = s.replace('YouTube Music supplied an ISRC', 'Player supplied an ISRC')
     # Do not search for incidental video metadata without an active music-like track.
     s = one(s, '    if (!title.length || !artist.length) return;',
             '''    if (!title.length || !artist.length) return;
+    if (!MBMHSystemEnabled()) return;
     NSString *rateKey = MBGuestStringSymbol("MPNowPlayingInfoPropertyPlaybackRate");
     id rate = rateKey.length ? info[rateKey] : nil;
     if (![rate respondsToSelector:@selector(doubleValue)] || [rate doubleValue] <= 0.0) return;''')
@@ -230,6 +233,9 @@ static IMP gMBAudioPlayAtTime;""")
     # Local volume support can now include the main engine mixer.
     s = one(s, '(gMBAudioAVPlayerSetVolume || gMBAudioAVAudioPlayerSetVolume || gMBAudioAVRendererSetVolume);',
             '(gMBAudioAVPlayerSetVolume || gMBAudioAVAudioPlayerSetVolume || gMBAudioAVRendererSetVolume || gMBAudioMixerSetVolume);')
+    # A manual media tag also makes newly admitted guests eligible for Edge.
+    s = one(s, '    if (!found) return;\n    dispatch_async(dispatch_get_main_queue(), ^{\n        MBEnsureGuestEdge();',
+            '    if (!found && !MBIsSupportedGuest(guest)) return;\n    dispatch_async(dispatch_get_main_queue(), ^{\n        MBEnsureGuestEdge();')
     # Full disable skips all optional guest extensions at the entry point.
     s = one(s, '    MBInstallAudioHooks();\n    MBInstallGuestHapticsProbe();\n    MBInstallGuestEdge();',
             '''    if (MBIsMediaHost() && !MBUniversalGuestSafe(NSUserDefaults.lcGuestAppId)) {
@@ -266,6 +272,8 @@ def patch_host(s):
             }''')
     s = s.replace('Iniciar registro para YouTube Music', 'Iniciar registro de música')
     s = s.replace('Start YouTube Music capture', 'Start music capture')
+    s = s.replace('En YouTube Music aparecerá', 'En el reproductor aparecerá')
+    s = s.replace('YouTube Music shows a compact', 'Compatible players show a compact')
     s = s.replace('Diagnóstico desde YouTube Music', 'Diagnóstico del reproductor')
     s = s.replace('YouTube Music guest diagnostic', 'Guest player diagnostic')
     s = s.replace('Separate volume for YouTube and YouTube Music.', 'Separate volume for compatible media players.')
