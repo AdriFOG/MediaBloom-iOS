@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/gamebox-media-bridge
+      - feature/mediabloom-universal-engine
   pull_request:
     branches:
       - main
@@ -135,6 +136,12 @@ jobs:
           print("PASS: media-only, opt-in, per-app BloomAudio prototype")
           PY
 
+      - name: Apply universal engine and safe-mode controls
+        run: python3 ../media-tools/scripts/apply_universal_engine.py
+
+      - name: Parse final universal Swift source
+        run: xcrun swiftc -frontend -parse LiveContainerSwiftUI/Views/BloomBox/BloomBoxLauncherRoot.swift
+
       - name: Validate isolated identifiers BEFORE compiling
         run: |
           python3 - <<'PY'
@@ -151,7 +158,22 @@ jobs:
           PY
 
       - name: Restore pinned runtime and SideStore dependencies
-        run: python3 Scripts/fetch-bundled-dependencies.py
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("Scripts/bundled-dependencies.json")
+          manifest = json.loads(path.read_text())
+          spec = manifest["tmp/SideStore.ipa"]
+          assert spec["url"] == "https://github.com/LiveContainer/SideStore/releases/download/nightly/SideStore.ipa"
+          assert spec["sha256"] == "f65f5a5e1adca962e663563bc8ade90f64da98dd7f1d1b51f2d5b33002ced00e"
+          # Official LiveContainer/SideStore nightly, 2026-12-06.
+          # GitHub release asset 841244176, source commit 6c257acf15ef95a47759aaf4ff73819d5305d03a.
+          # Keep the original fail-closed digest verification; never trust a new hash automatically.
+          spec["sha256"] = "f69c34af4075e6356852d0d2385bd7ad64c5e24c822f8dbdd1359e4325ca41f8"
+          path.write_text(json.dumps(manifest, indent=2) + "\n")
+          PY
+          python3 Scripts/fetch-bundled-dependencies.py
 
       - name: Install Rust compiler for iOS pairing component
         uses: dtolnay/rust-toolchain@stable
