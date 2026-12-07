@@ -6,6 +6,7 @@ on:
       - main
       - feature/gamebox-media-bridge
       - feature/mediabloom-universal-engine
+      - feature/mediabloom-inspector-2
   pull_request:
     branches:
       - main
@@ -13,7 +14,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: mediabloom-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: mediabloom-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -138,6 +139,9 @@ jobs:
 
       - name: Apply universal engine and safe-mode controls
         run: python3 ../media-tools/scripts/apply_universal_engine.py
+
+      - name: Install optional BloomAudio Inspector 2.0
+        run: python3 ../media-tools/scripts/apply_inspector2.py
 
       - name: Parse final universal Swift source
         run: xcrun swiftc -frontend -parse LiveContainerSwiftUI/Views/BloomBox/BloomBoxLauncherRoot.swift
