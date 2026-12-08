@@ -1,5 +1,5 @@
 
-// MARK: - BloomAudio Inspector 2.0
+// MARK: - BloomAudio Inspector 2.1
 private struct MBInspector2View: View {
     let english: Bool
     @AppStorage("MediaBloomInspector2Enabled", store: LCUtils.appGroupUserDefault) private var enabled = false
@@ -31,7 +31,7 @@ private struct MBInspector2View: View {
                     .textSelection(.enabled)
             }
         }
-        .navigationTitle("BloomAudio Inspector 2.0")
+        .navigationTitle("BloomAudio Inspector 2.1")
         .onChange(of: enabled) { _ in LCUtils.appGroupUserDefault.synchronize() }
         .onChange(of: trace) { _ in LCUtils.appGroupUserDefault.synchronize() }
     }

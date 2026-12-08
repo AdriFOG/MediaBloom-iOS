@@ -140,7 +140,10 @@ jobs:
       - name: Apply universal engine and safe-mode controls
         run: python3 ../media-tools/scripts/apply_universal_engine.py
 
-      - name: Install optional BloomAudio Inspector 2.0
+      - name: Test inspector UUID verification
+        run: python3 ../media-tools/tests/test_inspector21.py
+
+      - name: Install optional BloomAudio Inspector 2.1
         run: python3 ../media-tools/scripts/apply_inspector2.py
 
       - name: Parse final universal Swift source

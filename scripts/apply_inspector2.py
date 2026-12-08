@@ -22,7 +22,7 @@ host = one(host, "                audioSection\n                edgeSection",
            """                audioSection
                 Section(header: Text(t("Experimentos", "Experiments"))) {
                     NavigationLink(destination: MBInspector2View(english: english)) {
-                        Label("BloomAudio Inspector 2.0", systemImage: "waveform.path.ecg")
+                        Label("BloomAudio Inspector 2.1", systemImage: "waveform.path.ecg")
                     }
                 }
                 edgeSection""")
