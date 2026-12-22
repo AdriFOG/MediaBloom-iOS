@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/gamebox-media-bridge
+      - fix/launcher-two-row-clipping
   pull_request:
     branches:
       - main
