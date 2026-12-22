@@ -479,3 +479,75 @@ jobs:
             - Edge, Music Haptics, WebClips and standalone installation are unchanged.
 
             Unsigned IPA for SideStore or another compatible signer. Enable BloomAudio and open YouTube Music through MediaBloom. GameBox integration requires a compatible BloomBox build and the same authorized App Group.
+
+  publish-v242:
+    name: Publish MediaBloom v2.4.2
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      startsWith(github.event.head_commit.message, 'release: MediaBloom v2.4.2')
+    needs: build-media
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified standalone IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: MediaBloom-SideStore-unsigned.ipa
+          path: release
+
+      - name: Verify release identity and generate checksum
+        run: |
+          set -euo pipefail
+          test -s release/MediaBloom-SideStore-unsigned.ipa
+          unzip -tq release/MediaBloom-SideStore-unsigned.ipa
+          python3 - <<'PY'
+          import plistlib
+          import zipfile
+          with zipfile.ZipFile("release/MediaBloom-SideStore-unsigned.ipa") as z:
+              info = plistlib.loads(z.read("Payload/LiveContainer.app/Info.plist"))
+          assert info["CFBundleIdentifier"] == "com.kdt.BloomBoxMedia"
+          assert info["CFBundleShortVersionString"] == "2.4.2"
+          assert int(info["CFBundleVersion"]) >= 34002
+          assert info["CFBundleURLTypes"][0]["CFBundleURLSchemes"] == ["bloomboxmedia"]
+          PY
+          (cd release && sha256sum MediaBloom-SideStore-unsigned.ipa > SHA256SUMS.txt)
+
+      - name: Release MediaBloom v2.4.2
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.4.2
+          name: "MediaBloom 2.4.2 — Correcciones del launcher y Edge"
+          target_commitish: ${{ github.sha }}
+          prerelease: false
+          draft: false
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: |
+            release/MediaBloom-SideStore-unsigned.ipa
+            release/SHA256SUMS.txt
+          body: |
+            ## MediaBloom 2.4.2 — Correcciones 🎧
+
+            - Corrige el recorte de la cuadrícula del launcher al mostrar más de tres apps.
+            - Recupera el Edge oscuro y los iconos originales en el selector.
+            - Añade un fondo animado rosa, morado y azul al launcher.
+            - BloomAudio reconoce apps etiquetadas como música o video cuando detecta un reproductor compatible.
+            - Conserva la instalación independiente y la integración existente con GameBox.
+
+            El aumento experimental al 200% solo funciona con archivos locales compatibles sin protección. No se anuncia compatibilidad con YouTube en streaming.
+
+            IPA sin firmar para SideStore u otro firmador compatible. Esta release no actualiza BloomBox.
+
+            ## English
+
+            - Fixes clipping in the launcher when more than three apps are shown.
+            - Restores the dark Edge and original app icons in the picker.
+            - Adds an animated pink, purple and blue launcher background.
+            - BloomAudio recognizes apps tagged as music or video when a compatible player is detected.
+            - Preserves standalone installation and existing GameBox integration.
+
+            Experimental 200% amplification is limited to compatible unprotected local files, not YouTube streaming.
+
+            Unsigned IPA for SideStore or a compatible signer. This does not update BloomBox.

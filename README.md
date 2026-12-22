@@ -7,8 +7,8 @@
   <a href="https://github.com/AdriFOG/MediaBloom-iOS/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/AdriFOG/MediaBloom-iOS?color=8b5cf6&label=release"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/AdriFOG/MediaBloom-iOS/releases/download/v2.4.1/MediaBloom-SideStore-unsigned.ipa"><strong>Download IPA</strong></a> ·
-  <a href="https://github.com/AdriFOG/MediaBloom-iOS/releases/tag/v2.4.1">Release notes</a>
+  <a href="https://github.com/AdriFOG/MediaBloom-iOS/releases/latest/download/MediaBloom-SideStore-unsigned.ipa"><strong>Download IPA</strong></a> ·
+  <a href="https://github.com/AdriFOG/MediaBloom-iOS/releases/latest">Release notes</a>
 </p>
 
 ## Capturas reales / Screenshots 📱
@@ -48,6 +48,12 @@
 
 <p align="center"><sub>Toca una imagen para verla completa · Tap a screenshot to open it. Fotos reales del proyecto, optimizadas para carga rápida / Real screenshots, optimized for fast loading.</sub></p>
 
+## MediaBloom 2.4.2 — Correcciones / Fixes
+
+**Español:** Corrige el recorte de la cuadrícula cuando hay más de tres apps, recupera el Edge oscuro y utiliza los iconos originales en el selector. BloomAudio reconoce apps etiquetadas como música o video cuando detecta un reproductor compatible. La amplificación experimental hasta el 200% se limita a archivos locales sin protección compatibles; no está disponible para YouTube en streaming.
+
+**English:** Fixes clipped app rows, restores the dark Edge and uses original app icons in the picker. BloomAudio recognizes music/video-tagged apps when a compatible player is detected. Experimental amplification up to 200% is limited to compatible unprotected local files; YouTube streaming amplification is not supported.
+
 ## MediaBloom 2.4.1 — Integración con GameBox / GameBox integration
 
 **Español:** GameBox puede mostrar canción, portada y progreso, y ajustar el volumen de YouTube Music por separado con BloomAudio. Pausa y reanudación son experimentales y requieren un reproductor compatible; no se incluye cambio de pista.
@@ -70,7 +76,7 @@ MediaBloom's new app icon features Bloom wearing headphones, with ten vector lay
 
 The signed-ready (unsigned) IPA is published in **Releases**, and Actions also produces experimental artifacts named
 **MediaBloom-SideStore-unsigned.ipa**. It is intended to be signed with SideStore
-or a compatible installer before installation. The current stable release is **v2.4.1 — GameBox integration**.
+or a compatible installer before installation. See the latest stable release above.
 
 - Standalone host ID: `com.kdt.BloomBoxMedia`
 - Standalone launch URL: `bloomboxmedia://`
