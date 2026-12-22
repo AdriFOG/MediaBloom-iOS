@@ -181,6 +181,10 @@ assert '[@[@"searching", @"checking", @"resyncing"] containsObject:state]' in gu
 # The Edge app selector is media-only, user-ordered, limited to four, and
 # preserves legacy automatic shortcuts until the user picks a selection.
 edge = Path("../media-tools/controls/MediaBloomGuestEdge.inc").read_text()
+# This include is appended at file scope, so no method fragment may precede the imports.
+first_edge_line = next(line.strip() for line in edge.splitlines()
+                       if line.strip() and not line.lstrip().startswith("//"))
+assert first_edge_line == "#import <UIKit/UIKit.h>", "Unexpected code before Edge imports"
 assert "MediaBloomEdgeAppIDsV1" in edge and "self.selectionSnapshot = selection" in edge
 assert "ordered.count == 4" in edge
 assert "MBEdgeAppPicker(english: english)" in appearance

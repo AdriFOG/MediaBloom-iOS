@@ -1,8 +1,3 @@
-    CGFloat inset = MIN(7, MAX(0, (w-12)*.16));
-    CGFloat x = self.right ? CGRectGetWidth(self.rail.bounds)-inset-w : inset;
-    CGRect rect = CGRectMake(x, cy-h/2, w, h);
-    return [UIBezierPath bezierPathWithRoundedRect:rect cornerRadius:MIN(w,h)/2];
-}
 // MediaBloom only: native in-guest Edge menu. No changes to primary BloomBox.
 #import <UIKit/UIKit.h>
 #import <UIKit/UIGestureRecognizerSubclass.h>
