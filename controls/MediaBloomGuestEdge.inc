@@ -1,3 +1,8 @@
+    CGFloat inset = MIN(7, MAX(0, (w-12)*.16));
+    CGFloat x = self.right ? CGRectGetWidth(self.rail.bounds)-inset-w : inset;
+    CGRect rect = CGRectMake(x, cy-h/2, w, h);
+    return [UIBezierPath bezierPathWithRoundedRect:rect cornerRadius:MIN(w,h)/2];
+}
 // MediaBloom only: native in-guest Edge menu. No changes to primary BloomBox.
 #import <UIKit/UIKit.h>
 #import <UIKit/UIGestureRecognizerSubclass.h>
@@ -115,6 +120,7 @@ static BOOL MBEdgeLocalGainAvailable(void) {
 @property(nonatomic,strong) CAShapeLayer *rail;
 @property(nonatomic,strong) UIButton *tab;
 @property(nonatomic,strong) UIView *tabMark;
+@property(nonatomic,strong) UIView *appDivider;
 @property(nonatomic,strong) UIButton *sync;
 @property(nonatomic,strong) UIButton *speaker;
 @property(nonatomic,strong) UIView *volumeCapsule;
@@ -176,7 +182,11 @@ static BOOL MBEdgeLocalGainAvailable(void) {
     self.tabMark.userInteractionEnabled = NO;
     [self.view addSubview:self.tab];
     [self.tab addSubview:self.tabMark];
-    self.sync = [self button:@"arrow.triangle.2.circlepath" color:[UIColor colorWithRed:.60 green:.43 blue:.93 alpha:1] label:@"Resincronizar Music Haptics" action:@selector(resync:)];
+    self.appDivider = [[UIView alloc] initWithFrame:CGRectZero];
+    self.appDivider.userInteractionEnabled = NO;
+    self.appDivider.backgroundColor = [UIColor colorWithWhite:1 alpha:.30];
+    [self.view addSubview:self.appDivider];
+    self.sync = [self button:@"arrow.triangle.2.circlepath" color:UIColor.clearColor label:@"Resincronizar Music Haptics" action:@selector(resync:)];
     [self.view addSubview:self.sync];
     self.volumeCapsule = [[UIView alloc] initWithFrame:CGRectZero];
     self.volumeCapsule.backgroundColor = [UIColor colorWithWhite:.18 alpha:1];
@@ -323,7 +333,7 @@ static BOOL MBEdgeLocalGainAvailable(void) {
     for (UIButton *b in self.shortcuts) [b removeFromSuperview];
     [self.shortcuts removeAllObjects];
     self.apps = next;
-    BOOL dark = self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
+    BOOL dark = NO; // Prefer original light artwork, with dark cache as fallback.
     for (NSUInteger i=0;i<next.count;i++) {
         NSDictionary *app = next[i];
         UIButton *b = [self button:@"" color:UIColor.clearColor label:app[@"name"] action:@selector(openApp:)];
@@ -331,6 +341,8 @@ static BOOL MBEdgeLocalGainAvailable(void) {
         if (icon) {
             [b setImage:[icon imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal] forState:UIControlStateNormal];
             b.imageView.contentMode = UIViewContentModeScaleAspectFit;
+            b.imageView.clipsToBounds = YES;
+            b.imageView.layer.cornerCurve = kCACornerCurveContinuous;
             b.clipsToBounds = YES;
         } else {
             // Never substitute a made-up service logo. Show the actual app name.
@@ -368,15 +380,21 @@ static BOOL MBEdgeLocalGainAvailable(void) {
     self.right=side==nil || [side boolValue];
     id opacity=[d objectForKey:@"MediaBloomEdgeOpacityV1"];
     CGFloat alpha=opacity ? MAX(0,MIN(1,[opacity doubleValue])) : 1;
-    self.rail.fillColor=[UIColor colorWithWhite:0 alpha:alpha].CGColor;
-    CGFloat fullHeight=MIN(426,h-16);
-    CGFloat scale=MIN(1,fullHeight/426), cy=MAX(fullHeight/2+8,MIN(h-fullHeight/2-8,h*self.anchor));
-    CGFloat height=self.expanded?fullHeight:80, width=self.expanded?79:12;
+    NSUInteger count = self.shortcuts.count;
+    CGFloat gap = count ? 13 : 0;
+    CGFloat natural = 18 + (count+2)*49 + gap;
+    CGFloat fullHeight = MIN(natural, MAX(1,h-16));
+    CGFloat scale = fullHeight/natural;
+    CGFloat cy=MAX(fullHeight/2+8,MIN(h-fullHeight/2-8,h*self.anchor));
+    CGFloat height=self.expanded?fullHeight:80, width=self.expanded?60:12;
     // Draw in root-view coordinates. The native button is laid out from the
     // exact same path's bounding box, with no layer-space hit testing.
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     self.rail.frame = bounds;
+    self.rail.fillColor = [UIColor colorWithRed:.035 green:.09 blue:.08 alpha:alpha].CGColor;
+    self.rail.strokeColor = [UIColor colorWithRed:.89 green:.52 blue:.37 alpha:alpha*.92].CGColor;
+    self.rail.lineWidth = self.expanded ? 1.2 : 0;
     [CATransaction commit];
     UIBezierPath *p=[self pathWidth:width height:height center:cy];
     // Elastic contour morph: native GPU path keyframes, with a restrained
@@ -426,8 +444,11 @@ static BOOL MBEdgeLocalGainAvailable(void) {
     self.rail.path=p.CGPath;
     [CATransaction commit];
     self.lastDrawnExpanded = self.expanded;
-    CGFloat x=self.right?w-38:38, size=45*scale;
-    CGFloat row=55*scale, first=cy-145*scale;
+    CGFloat x=self.right?w-37:37, size=45*scale;
+    CGFloat row=49*scale, first=cy-fullHeight/2+33.5*scale;
+    CGFloat syncY=first+row*count+gap*scale;
+    self.appDivider.frame=CGRectMake(x-16,syncY-(row+gap*scale)/2-.5,32,1);
+    self.appDivider.alpha=self.expanded && count ? 1 : 0;
     CGRect contour = CGPathGetPathBoundingBox(p.CGPath);
     // Larger tap target extends inward; the visible black rail stays slim.
     CGRect target = self.expanded ? contour :
@@ -439,8 +460,9 @@ static BOOL MBEdgeLocalGainAvailable(void) {
     self.tabMark.hidden = self.expanded;
     ((MBEdgeTouchView *)self.view).handleExpanded = self.expanded;
     self.tab.accessibilityLabel = self.expanded ? @"Cerrar menú lateral" : @"Abrir menú lateral";
-    self.sync.frame=CGRectMake(x-size/2,first-size/2,size,size);
-    CGFloat volY=first+row;
+    self.sync.frame=CGRectMake(x-size/2,syncY-size/2,size,size);
+    CGFloat volY=syncY+row;
+    self.volumeCapsule.backgroundColor=self.volumeExpanded ? [UIColor colorWithWhite:.18 alpha:1] : UIColor.clearColor;
     CGFloat capWidth=self.volumeExpanded?MIN(215,w-32):size;
     self.volumeCapsule.frame=CGRectMake(self.right?x+size/2-capWidth:x-size/2,volY-size/2,capWidth,size);
     self.volumeCapsule.layer.cornerRadius=size/2;
@@ -454,7 +476,10 @@ static BOOL MBEdgeLocalGainAvailable(void) {
     self.volumeCapsule.alpha=self.expanded?1:0; self.volumeCapsule.userInteractionEnabled=self.expanded;
     for (NSUInteger i=0;i<self.shortcuts.count;i++) {
         UIButton *b=self.shortcuts[i];
-        b.frame=CGRectMake(x-size/2,volY+row*(i+1)+15*scale-size/2,size,size);
+        b.frame=CGRectMake(x-size/2,first+row*i-size/2,size,size);
+        CGFloat pad=6*scale;
+        b.imageEdgeInsets=UIEdgeInsetsMake(pad,pad,pad,pad);
+        b.imageView.layer.cornerRadius=8*scale;
         b.layer.cornerRadius=size*.23; b.alpha=self.expanded?1:0; b.userInteractionEnabled=self.expanded;
     }
     self.sync.layer.cornerRadius=size/2;
@@ -519,10 +544,12 @@ static BOOL MBEdgeLocalGainAvailable(void) {
     [self layoutEdge:!reducedMotion];
     if (reducedMotion) return;
     BOOL opening=self.expanded;
-    [self animateEdgeControl:self.sync index:0 opening:opening];
-    [self animateEdgeControl:self.volumeCapsule index:1 opening:opening];
+    NSUInteger count=self.shortcuts.count;
+    [self animateEdgeControl:self.sync index:count opening:opening];
+    [self animateEdgeControl:self.volumeCapsule index:count+1 opening:opening];
+    if (count) [self animateEdgeControl:self.appDivider index:count opening:opening];
     for (NSUInteger i=0;i<self.shortcuts.count;i++)
-        [self animateEdgeControl:self.shortcuts[i] index:i+2 opening:opening];
+        [self animateEdgeControl:self.shortcuts[i] index:i opening:opening];
 }
 - (void)toggle:(id)sender {
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
