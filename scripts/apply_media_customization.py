@@ -44,6 +44,23 @@ def apply():
         '    private static let audioGuestIDs: Set<String> = [\n' + ids + '\n    ]',
         'host supported media catalog')
 
+    # The UI may configure an eligible guest before it plays. The in-guest
+    # Edge still requires a real player before enabling live controls.
+    catalog_anchor = '    private var mediaApps: [LCAppModel] {'
+    text = replace_once(text, catalog_anchor, '''    private static func audioCandidate(_ id: String) -> Bool {
+        let bundle = id.lowercased()
+        let tag = LCUtils.appGroupUserDefault.string(forKey: "BloomBoxMediaTagV1." + bundle)
+        if tag == "none" { return false }
+        if tag == "music" || tag == "video" { return true }
+        return audioGuestIDs.contains(bundle)
+    }
+
+''' + catalog_anchor, 'host media audio candidate')
+    text = replace_once(text, 'Self.audioGuestIDs.contains(id.lowercased())',
+                        'Self.audioCandidate(id)', 'tagged guest preference setter')
+    text = replace_once(text, 'Self.audioGuestIDs.contains(app.bundleIdentifier.lowercased())',
+                        'Self.audioCandidate(app.bundleIdentifier)', 'tagged guest volume control')
+
     # The former master key was a *mirror* of whichever per-app slider moved.
     # Keep the name for widget/guest compatibility, migrate exactly once to
     # 100% so existing 2% per-app settings do not get applied twice.
@@ -84,24 +101,10 @@ def apply():
     HOST.write_text(text, encoding='utf-8')
 
     audio = RUNTIME.read_text(encoding='utf-8')
-    old_check = '''static BOOL MBIsSupportedGuest(NSString *identifier) {
-    NSString *name = identifier.lowercaseString;
-    return [name isEqualToString:@"com.google.ios.youtube"] ||
-           [name isEqualToString:@"com.google.ios.youtubemusic"];
-}'''
-    ids_objc = ',\n        '.join('@"' + value + '"' for value in MEDIA_IDS)
-    new_check = '''static BOOL MBIsSupportedGuest(NSString *identifier) {
-    if (identifier.length == 0) return NO;
-    static NSSet<NSString *> *allowed;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        allowed = [NSSet setWithArray:@[
-        ''' + ids_objc + '''
-        ]];
-    });
-    return [allowed containsObject:identifier.lowercaseString];
-}'''
-    audio = replace_once(audio, old_check, new_check, 'guest media-only allowlist')
+    # Runtime eligibility is now defined once by BloomAudioRuntime.inc.
+    # Do not overwrite it with an outdated hard-coded allowlist.
+    if 'BloomBoxMediaTagV1.' not in audio or 'MBHasLivePlayer(void)' not in audio:
+        raise RuntimeError('Guest media discovery source missing')
 
     old_gain = '''    NSString *key = [@"MediaBloomAudioGainV1." stringByAppendingString:gMBAudioGuest ?: @""];
     id value = [shared objectForKey:key];
@@ -127,31 +130,12 @@ def apply():
     return powf(combined, 2.6f);'''
     audio = replace_once(audio, old_gain, new_gain, 'master times individual attenuation')
 
-    # Overlay slider is a guest-only adjustment. The master Widget icon must
-    # represent the general level, even if an app's floating slider moves.
-    old_overlay = '''    // The Control Center icon must also reflect changes from the floating
-    // BloomAudio slider; previously only the App Intent wrote the master key.
-    [NSUserDefaults.lcSharedDefaults setFloat:normalized
-                                       forKey:@"MediaBloomMasterGainV1"];
-'''
-    audio = replace_once(audio, old_overlay,
-        '''    // Floating slider edits this guest only; general master stays unchanged.
-''', 'floating in-guest slider')
-    old_label = '''    self.guestLabel.text = [gMBAudioGuest containsString:@"music"] ? @"YouTube Music" : @"YouTube";'''
-    new_label = '''    NSDictionary<NSString *, NSString *> *names = @{
-        @"com.google.ios.youtube": @"YouTube", @"com.google.ios.youtubemusic": @"YouTube Music",
-        @"com.spotify.client": @"Spotify", @"com.netflix.netflix": @"Netflix",
-        @"com.amazon.mp3": @"Amazon Music", @"com.soundcloud.touchapp": @"SoundCloud",
-        @"com.deezer.deezer": @"Deezer", @"com.tidal": @"Tidal",
-        @"com.apple.music": @"Apple Music", @"com.amazon.aiv": @"Prime Video",
-        @"com.twitch.twitch": @"Twitch", @"tv.twitch": @"Twitch",
-        @"org.videolan.vlc-ios": @"VLC", @"com.plexapp.plex": @"Plex",
-        @"com.firecore.infuse": @"Infuse", @"com.disney.disneyplus": @"Disney+"
-    };
-    self.guestLabel.text = names[gMBAudioGuest] ?: gMBAudioGuest.lastPathComponent;'''
-    audio = replace_once(audio, old_label, new_label, 'guest bubble display name')
+    # The overlay now uses the guest-only helper and actual bundle name directly.
+    overlay = audio.split('- (void)storeValue:(float)value', 1)[1].split('- (void)sliderMoved:', 1)[0]
+    if 'MBSetGuestLevel(value);' not in overlay or 'forKey:@"MediaBloomMasterGainV1"' in overlay:
+        raise RuntimeError('Floating volume must remain guest-only')
     RUNTIME.write_text(audio, encoding='utf-8')
-    print('PASS: MediaBloom appearance, master x per-guest audio and known media whitelist installed')
+    print('PASS: MediaBloom appearance, master x per-guest audio and tag-aware media eligibility installed')
 
 
 if __name__ == '__main__':

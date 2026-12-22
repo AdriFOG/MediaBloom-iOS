@@ -631,8 +631,8 @@ struct MBIndividualAudioSheet: View {
                     shared.set(Int(value), forKey: boostKey)
                     shared.synchronize()
                 }
-            Text(t("Empieza con el volumen bajo. En streaming, el refuerzo solo funciona si queda margen. El 200 % completo requiere un archivo local compatible.",
-                   "Start at low volume. Streaming boost requires available headroom. Full 200% gain requires a compatible local file."))
+            Text(t("Empieza con el volumen bajo. El refuerzo de hasta 200 % solo se aplica a archivos locales compatibles; el streaming conserva su volumen normal.",
+                   "Start at low volume. Boost up to 200% applies only to compatible local files; streaming retains normal volume."))
                 .font(.footnote).foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button(t("Restablecer al 100 %", "Reset to 100%")) { boost = 100 }

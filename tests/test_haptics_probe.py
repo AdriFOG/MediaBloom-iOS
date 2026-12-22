@@ -192,3 +192,10 @@ assert "LCSharedUtils.appGroupPath()" in appearance
 assert "selected.count < 4" in appearance and "selected.move(fromOffsets:" in appearance
 assert "BloomBoxMediaTagV1." in appearance
 print("PASS: honest native Music Haptics readiness, tactile test and existing media isolation")
+
+# Edge keeps the original dark contour while its volume uses real media discovery.
+assert 'return MBHasLivePlayer();' in edge
+assert 'self.slider.maximumValue = MBMaximumGuestLevel();' in edge
+assert 'MBSetGuestLevel(slider.value);' in edge
+assert 'self.rail.fillColor=[UIColor colorWithWhite:0 alpha:alpha].CGColor;' in edge
+print("PASS: dark Edge with actual live player detection and compatible boost")

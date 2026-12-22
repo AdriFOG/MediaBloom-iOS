@@ -53,3 +53,18 @@ assert gain(0.5) < 0.2
 assert gain(0.8) < 0.6
 assert all(gain(i / 100) <= gain((i + 1) / 100) for i in range(100))
 print("PASS: opt-in, isolated, live volume overlay and non-linear 0-100% curve")
+
+# Opt-in media discovery is broader than the original two identifiers;
+# visible controls depend on observed player objects, never on names alone.
+assert 'BloomBoxMediaTagV1.' in tweak
+assert 'static BOOL MBHasLivePlayer(void)' in tweak
+assert 'self.gainSlider.maximumValue = MBMaximumGuestLevel();' in tweak
+assert 'item.asset.hasProtectedContent' in tweak
+assert '[(AVURLAsset *)item.asset URL].isFileURL' in tweak
+assert 'return MBClampVolume(base) * MBCurrentGain();' in tweak
+assert 'MediaBloomBoostV1.' in tweak
+assert 'MBSetGuestLevel(value);' in tweak
+print("PASS: media labels permit discovery, observed player gates UI, 200% limited to local unprotected PCM")
+
+assert 'fields->unprepare = MBUnprepareBoost;' in tweak
+assert 'MBPreparedBoostTaps, memory_order_relaxed) > 0' in tweak

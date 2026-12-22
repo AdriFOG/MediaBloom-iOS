@@ -44,7 +44,10 @@ assert 'com.husk.app' not in supported
 assert 'games' not in supported.lower()
 # The floating gain only adjusts its own app.
 overlay = audio.split('- (void)storeValue:(float)value', 1)[1].split('- (void)sliderMoved:',1)[0]
-assert 'setFloat:normalized forKey:key' in overlay
+assert 'MBSetGuestLevel(value);' in overlay
+assert 'Self.audioCandidate(app.bundleIdentifier)' in host
+assert 'Self.audioCandidate(id)' in host
+assert 'if tag == "music" || tag == "video" { return true }' in host
 assert 'forKey:@"MediaBloomMasterGainV1"' not in overlay
 assert 'defaults.set(slider, forKey: masterKey)' in control
 assert 'for guest in guestIDs' not in control

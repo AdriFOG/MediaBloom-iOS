@@ -58,7 +58,8 @@ static void MBApplyLiveGain(void);
     self.guestLabel = [[UILabel alloc] init];
     self.guestLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
     self.guestLabel.textColor = UIColor.whiteColor;
-    self.guestLabel.text = [gMBAudioGuest containsString:@"music"] ? @"YouTube Music" : @"YouTube";
+    self.guestLabel.text = NSBundle.mainBundle.infoDictionary[@"CFBundleDisplayName"] ?:
+        NSBundle.mainBundle.infoDictionary[@"CFBundleName"] ?: gMBAudioGuest ?: @"BloomAudio";
     [self.panel addSubview:self.guestLabel];
 
     self.percentLabel = [[UILabel alloc] init];
@@ -97,10 +98,8 @@ static void MBApplyLiveGain(void);
     [self.bubble addGestureRecognizer:pan];
 
     self.previousNonzeroLevel = 1.0f;
-    NSString *key = [@"MediaBloomAudioGainV1." stringByAppendingString:gMBAudioGuest ?: @""];
-    id stored = [NSUserDefaults.lcSharedDefaults objectForKey:key];
-    float initial = [stored respondsToSelector:@selector(floatValue)]
-        ? MBClampVolume([stored floatValue]) : 1.0f;
+    self.gainSlider.maximumValue = MBMaximumGuestLevel();
+    float initial = MBDisplayedGuestLevel();
     self.gainSlider.value = initial;
     if (initial > 0.001f) self.previousNonzeroLevel = initial;
     [self updateLabels];
@@ -132,19 +131,15 @@ static void MBApplyLiveGain(void);
 }
 
 - (void)storeValue:(float)value {
-    float normalized = MBClampVolume(value);
+    if (!MBHasLivePlayer()) return;
+    MBSetGuestLevel(value);
+    float normalized = MBDisplayedGuestLevel();
     self.gainSlider.value = normalized;
     if (normalized > 0.001f) self.previousNonzeroLevel = normalized;
-    NSString *key = [@"MediaBloomAudioGainV1." stringByAppendingString:gMBAudioGuest ?: @""];
-    [NSUserDefaults.lcSharedDefaults setFloat:normalized forKey:key];
-    // The Control Center icon must also reflect changes from the floating
-    // BloomAudio slider; previously only the App Intent wrote the master key.
-    [NSUserDefaults.lcSharedDefaults setFloat:normalized
-                                       forKey:@"MediaBloomMasterGainV1"];
+    // Floating slider edits this guest only; general master stays unchanged.
     [NSUserDefaults.lcSharedDefaults synchronize];
     [self updateLabels];
-    // Apply the gain immediately, even while the media guest is running.
-    MBApplyLiveGain();
+    // MBSetGuestLevel already applied the gain in this guest.
 
     // The Swift host bridge uses the public WidgetKit ControlCenter API.
     // Avoid a reload on every slider sample during long drags.
@@ -173,6 +168,13 @@ static void MBApplyLiveGain(void);
 
 - (void)togglePanel:(UIButton *)sender {
     gMBVolumeExpanded = !gMBVolumeExpanded;
+    if (gMBVolumeExpanded) {
+        self.gainSlider.maximumValue = MBMaximumGuestLevel();
+        self.gainSlider.value = MBDisplayedGuestLevel();
+        self.gainSlider.enabled = MBHasLivePlayer();
+        self.muteButton.enabled = self.gainSlider.enabled;
+        [self updateLabels];
+    }
     MBRepositionVolumeWindow();
 }
 
@@ -257,6 +259,13 @@ static void MBEnsureVolumeOverlay(void) {
         gMBVolumeWindow.hidden = NO;
     } else if (gMBVolumeWindow.windowScene != scene) {
         gMBVolumeWindow.windowScene = scene;
+    }
+    if (gMBVolumeExpanded && !gMBVolumeController.gainSlider.tracking) {
+        gMBVolumeController.gainSlider.maximumValue = MBMaximumGuestLevel();
+        gMBVolumeController.gainSlider.value = MBDisplayedGuestLevel();
+        gMBVolumeController.gainSlider.enabled = MBHasLivePlayer();
+        gMBVolumeController.muteButton.enabled = gMBVolumeController.gainSlider.enabled;
+        [gMBVolumeController updateLabels];
     }
     MBRepositionVolumeWindow();
 }

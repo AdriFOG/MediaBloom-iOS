@@ -103,10 +103,7 @@ static UIImage *MBEdgeAppIcon(NSString *path, BOOL dark) {
 @end
 
 static BOOL MBEdgeLocalGainAvailable(void) {
-    return gMBAudioGuest.length && gMBAudioObjects != nil &&
-           [gMBAudioGuest isEqualToString:NSUserDefaults.lcGuestAppId.lowercaseString] &&
-           [NSUserDefaults.lcSharedDefaults boolForKey:@"MediaBloomAudioProbeEnabledV1"] &&
-           (gMBAudioAVPlayerSetVolume || gMBAudioAVAudioPlayerSetVolume || gMBAudioAVRendererSetVolume);
+    return MBHasLivePlayer();
 }
 
 // Only observe outside taps while the panel is open. The opening button
@@ -120,6 +117,7 @@ static BOOL MBEdgeLocalGainAvailable(void) {
 @property(nonatomic,strong) UIView *volumeCapsule;
 @property(nonatomic,strong) UISlider *slider;
 @property(nonatomic,strong) UILabel *volumeUnavailable;
+@property(nonatomic,strong) UILabel *volumeValue;
 @property(nonatomic,strong) NSMutableArray<UIButton *> *shortcuts;
 @property(nonatomic,strong) NSArray<NSDictionary *> *apps;
 @property(nonatomic,copy) NSArray<NSString *> *selectionSnapshot;
@@ -203,6 +201,12 @@ static BOOL MBEdgeLocalGainAvailable(void) {
     self.volumeUnavailable.adjustsFontSizeToFitWidth = YES;
     self.volumeUnavailable.userInteractionEnabled = NO;
     [self.volumeCapsule insertSubview:self.volumeUnavailable belowSubview:self.speaker];
+    self.volumeValue = [[UILabel alloc] initWithFrame:CGRectZero];
+    self.volumeValue.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightSemibold];
+    self.volumeValue.textColor = UIColor.whiteColor;
+    self.volumeValue.textAlignment = NSTextAlignmentCenter;
+    self.volumeValue.userInteractionEnabled = NO;
+    [self.volumeCapsule insertSubview:self.volumeValue belowSubview:self.speaker];
     self.shortcuts = [NSMutableArray array];
     self.apps = @[];
     __weak MBEdgeController *weakSelf = self;
@@ -271,26 +275,27 @@ static BOOL MBEdgeLocalGainAvailable(void) {
 }
 - (void)refreshGuestGain {
     NSString *guest = NSUserDefaults.lcGuestAppId.lowercaseString;
-    NSString *key = [@"MediaBloomAudioGainV1." stringByAppendingString:guest ?: @""];
-    id saved = [NSUserDefaults.lcSharedDefaults objectForKey:key];
-    self.slider.value = [saved respondsToSelector:@selector(floatValue)] ? MBClampVolume([saved floatValue]) : 1;
+    self.slider.maximumValue = MBMaximumGuestLevel();
+    self.slider.value = MBDisplayedGuestLevel();
     BOOL available = MBEdgeLocalGainAvailable();
     self.slider.enabled = available;
-    self.volumeUnavailable.text = MBIsSupportedGuest(guest) ? @"Activa BloomAudio" : @"No compatible";
+    self.volumeUnavailable.text = !MBIsSupportedGuest(guest) ? @"No compatible" :
+        [NSUserDefaults.lcSharedDefaults boolForKey:@"MediaBloomAudioProbeEnabledV1"] ?
+            @"Reproduce audio" : @"Activa BloomAudio";
     [self updateSpeakerIcon];
 }
 - (void)updateSpeakerIcon {
     float v=self.slider.value;
     NSString *symbol=v<.001?@"speaker.slash.fill":v<.34?@"speaker.wave.1.fill":v<.67?@"speaker.wave.2.fill":@"speaker.wave.3.fill";
     [self.speaker setImage:[UIImage systemImageNamed:symbol] forState:UIControlStateNormal];
-    self.slider.accessibilityValue = [NSString stringWithFormat:@"%d%%",(int)lroundf(v*100)];
+    self.volumeValue.text = [NSString stringWithFormat:@"%d%%",(int)lroundf(v*100)];
+    self.slider.accessibilityValue = self.volumeValue.text;
 }
 - (void)changeGuestGain:(UISlider *)slider {
     if (!MBEdgeLocalGainAvailable()) return;
-    NSString *key = [@"MediaBloomAudioGainV1." stringByAppendingString:gMBAudioGuest];
-    [NSUserDefaults.lcSharedDefaults setFloat:MBClampVolume(slider.value) forKey:key];
     // Never write the master gain or iOS output volume from Edge.
-    MBApplyLiveGain();
+    MBSetGuestLevel(slider.value);
+    slider.value = MBDisplayedGuestLevel();
     [self updateSpeakerIcon];
     [self restartIdleTimer];
 }
@@ -445,10 +450,13 @@ static BOOL MBEdgeLocalGainAvailable(void) {
     self.volumeCapsule.frame=CGRectMake(self.right?x+size/2-capWidth:x-size/2,volY-size/2,capWidth,size);
     self.volumeCapsule.layer.cornerRadius=size/2;
     self.speaker.frame=CGRectMake(self.right?capWidth-size:0,0,size,size);
-    self.slider.frame=CGRectMake(self.right?12:size+4,0,MAX(0,capWidth-size-16),size);
+    CGFloat valueWidth=42;
+    self.slider.frame=CGRectMake(self.right?12:size+4,0,MAX(0,capWidth-size-16-valueWidth),size);
+    self.volumeValue.frame=CGRectMake(CGRectGetMaxX(self.slider.frame),0,valueWidth,size);
+    self.volumeValue.alpha=self.volumeExpanded && self.slider.enabled?1:0;
     self.slider.alpha=self.volumeExpanded && self.slider.enabled?1:0;
     self.slider.userInteractionEnabled=self.volumeExpanded && self.slider.enabled;
-    self.volumeUnavailable.frame=self.slider.frame;
+    self.volumeUnavailable.frame=CGRectMake(self.right?12:size+4,0,MAX(0,capWidth-size-16),size);
     self.volumeUnavailable.alpha=self.volumeExpanded && !self.slider.enabled?1:0;
     self.sync.alpha=self.expanded?1:0; self.sync.userInteractionEnabled=self.expanded;
     self.volumeCapsule.alpha=self.expanded?1:0; self.volumeCapsule.userInteractionEnabled=self.expanded;
@@ -604,6 +612,12 @@ static void MBEnsureGuestEdge(void) {
     } else if (!CGRectEqualToRect(view.frame,window.bounds)) {
         view.frame=window.bounds;
         [gMBEdgeController layoutEdge:NO];
+    }
+    if (gMBEdgeController.expanded && gMBEdgeController.volumeExpanded &&
+        !gMBEdgeController.slider.tracking && !gMBEdgeController.controlIsTouching) {
+        BOOL wasEnabled = gMBEdgeController.slider.enabled;
+        [gMBEdgeController refreshGuestGain];
+        if (wasEnabled != gMBEdgeController.slider.enabled) [gMBEdgeController layoutEdge:NO];
     }
     // Honor new app selections without restarting the guest or listing apps
     // every frame. This checks a tiny defaults array on the existing tick.
