@@ -1,5 +1,5 @@
 // BloomAudio v0.2 experimental, compiled ONLY into the MediaBloom edition.
-// It does not touch iOS system volume, output routes, or audio buffers.
+// It does not change iOS system volume or output routes.
 // Supported initial guests: YouTube and YouTube Music only.
 // The runtime hooks are opt-in and default OFF until enabled in MediaBloom.
 // This is a narrow AVFoundation proof of concept, not universal audio capture.
@@ -55,13 +55,124 @@ static float MBCurrentGain(void) {
     return powf(slider, 2.6f);
 }
 
+
+// Optional per-app boost. Never pass values above unity to native volume setters.
+#import <AVFoundation/AVFoundation.h>
+#import <MediaToolbox/MediaToolbox.h>
+#include <stdatomic.h>
+static _Atomic(int) MBBoostPercent = 100;
+static const char MBMixKey = 0;
+static __typeof__(&MTAudioProcessingTapGetSourceAudio) MBReadSource;
+static __typeof__(&MTAudioProcessingTapGetStorage) MBStorage;
+static __typeof__(&MTAudioProcessingTapCreate) MBCreateTap;
+
+static void MBPrepareBoost(MTAudioProcessingTapRef tap, CMItemCount frames,
+                           const AudioStreamBasicDescription *format) {
+    BOOL *valid = MBStorage(tap);
+    if (valid) *valid = format->mFormatID == kAudioFormatLinearPCM &&
+        (format->mFormatFlags & kAudioFormatFlagIsFloat) &&
+        !(format->mFormatFlags & kAudioFormatFlagIsBigEndian) &&
+        format->mBitsPerChannel == 32 &&
+        format->mBytesPerFrame == sizeof(float) *
+            ((format->mFormatFlags & kAudioFormatFlagIsNonInterleaved) ? 1 : format->mChannelsPerFrame);
+}
+static void MBInitBoost(MTAudioProcessingTapRef tap, void *info, void **storage) {
+    *storage = calloc(1, sizeof(BOOL));
+}
+static void MBFreeBoost(MTAudioProcessingTapRef tap) { free(MBStorage(tap)); }
+
+static inline float MBBoostSample(float sample, float gain) {
+    if (!isfinite(sample)) return 0;
+    float value = sample * gain;
+    float excess = fabsf(value) - .88f;
+    if (excess <= 0) return value;
+    return copysignf(1.f - .0144f / (.12f + excess), value);
+}
+
+static void MBProcessBoost(MTAudioProcessingTapRef tap, CMItemCount requested,
+                           MTAudioProcessingTapFlags flags, AudioBufferList *list,
+                           CMItemCount *frames, MTAudioProcessingTapFlags *outFlags) {
+    if (MBReadSource(tap, requested, list, outFlags, NULL, frames) != noErr) {
+        *frames = 0;
+        return;
+    }
+    BOOL *valid = MBStorage(tap);
+    int percent = atomic_load_explicit(&MBBoostPercent, memory_order_relaxed);
+    if (!valid || !*valid || percent <= 100 || *frames <= 0) return;
+    for (UInt32 i=0; i<list->mNumberBuffers; i++) {
+        AudioBuffer b = list->mBuffers[i];
+        if (!b.mData) continue;
+        size_t n = MIN((size_t)*frames * b.mNumberChannels, b.mDataByteSize / sizeof(float));
+        float *samples = b.mData;
+        for (size_t j=0; j<n; j++) samples[j] = MBBoostSample(samples[j], percent * .01f);
+    }
+}
+
+// Only attach to local, single-track playback without an existing app mix.
+static BOOL MBUpdateBoostMix(id player, int percent) {
+    if (![player isKindOfClass:NSClassFromString(@"AVPlayer")]) return NO;
+    AVPlayerItem *item = [(AVPlayer *)player currentItem];
+    if (!item) return NO;
+    id owned = objc_getAssociatedObject(item, &MBMixKey);
+    if (owned && item.audioMix == owned) {
+        if (percent > 100) return YES;
+        item.audioMix = nil;
+    }
+    if (owned) objc_setAssociatedObject(item, &MBMixKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (percent <= 100 || item.audioMix || item.status != AVPlayerItemStatusReadyToPlay ||
+        ![item.asset isKindOfClass:NSClassFromString(@"AVURLAsset")] ||
+        ![(AVURLAsset *)item.asset URL].isFileURL) return NO;
+    AVAssetTrack *audio = nil;
+    for (AVPlayerItemTrack *entry in item.tracks) {
+        AVAssetTrack *track = entry.assetTrack;
+        if (![track.mediaType isEqualToString:@"soun"]) continue;
+        if (audio) return NO;
+        audio = track;
+    }
+    if (!audio) return NO;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        void *lib = dlopen("/System/Library/Frameworks/MediaToolbox.framework/MediaToolbox", RTLD_NOW);
+        if (!lib) return;
+        MBReadSource = (__typeof__(MBReadSource))dlsym(lib, "MTAudioProcessingTapGetSourceAudio");
+        MBStorage = (__typeof__(MBStorage))dlsym(lib, "MTAudioProcessingTapGetStorage");
+        MBCreateTap = (__typeof__(MBCreateTap))dlsym(lib, "MTAudioProcessingTapCreate");
+    });
+    if (!MBReadSource || !MBStorage || !MBCreateTap) return NO;
+    MTAudioProcessingTapCallbacks callbacks = { kMTAudioProcessingTapCallbacksVersion_0,
+        NULL, MBInitBoost, MBFreeBoost, MBPrepareBoost, NULL, MBProcessBoost };
+    MTAudioProcessingTapRef tap = NULL;
+    if (MBCreateTap(NULL, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap) != noErr || !tap) return NO;
+    AVMutableAudioMixInputParameters *params = [NSClassFromString(@"AVMutableAudioMixInputParameters")
+        audioMixInputParametersWithTrack:audio];
+    params.audioTapProcessor = tap;
+    CFRelease(tap);
+    AVMutableAudioMix *mix = [NSClassFromString(@"AVMutableAudioMix") audioMix];
+    if (!params || !mix) return NO;
+    mix.inputParameters = @[params];
+    item.audioMix = mix;
+    objc_setAssociatedObject(item, &MBMixKey, item.audioMix, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return item.audioMix != nil;
+}
+
+static float MBOutputVolume(id player, float base) {
+    float normal = MBClampVolume(base) * MBCurrentGain();
+    int percent = atomic_load(&MBBoostPercent);
+    if (percent <= 100) return normal;
+    if ([NSThread isMainThread] && [player isKindOfClass:NSClassFromString(@"AVPlayer")]) {
+        AVPlayerItem *item = [(AVPlayer *)player currentItem];
+        if (item && objc_getAssociatedObject(item, &MBMixKey) != nil) return normal;
+    } else if ([player isKindOfClass:NSClassFromString(@"AVPlayer")]) return normal;
+    return MBClampVolume(normal * (percent * .01f));
+}
+
 static float MBRequestedBaseVolume(id player) {
     NSNumber *stored = objc_getAssociatedObject(player, &kMBAudioBaseVolumeKey);
     return stored ? MBClampVolume(stored.floatValue) : 1.0f;
 }
 
 static void MBSetOriginalVolume(id player, float requestedVolume) {
-    float volume = MBClampVolume(requestedVolume) * MBCurrentGain();
+    float volume = MBOutputVolume(player, requestedVolume);
     Class avPlayer = NSClassFromString(@"AVPlayer");
     Class avAudioPlayer = NSClassFromString(@"AVAudioPlayer");
     Class avRenderer = NSClassFromString(@"AVSampleBufferAudioRenderer");
@@ -102,21 +213,21 @@ static void MBAVPlayerSetVolume(id player, SEL selector, float volume) {
     objc_setAssociatedObject(player, &kMBAudioBaseVolumeKey, @(base), OBJC_ASSOCIATION_RETAIN);
     MBTrackPlayer(player);
     ((void(*)(id,SEL,float))gMBAudioAVPlayerSetVolume)(
-        player, selector, base * MBCurrentGain());
+        player, selector, MBOutputVolume(player, base));
 }
 static void MBAVAudioPlayerSetVolume(id player, SEL selector, float volume) {
     float base = MBClampVolume(volume);
     objc_setAssociatedObject(player, &kMBAudioBaseVolumeKey, @(base), OBJC_ASSOCIATION_RETAIN);
     MBTrackPlayer(player);
     ((void(*)(id,SEL,float))gMBAudioAVAudioPlayerSetVolume)(
-        player, selector, base * MBCurrentGain());
+        player, selector, MBOutputVolume(player, base));
 }
 static void MBAVRendererSetVolume(id player, SEL selector, float volume) {
     float base = MBClampVolume(volume);
     objc_setAssociatedObject(player, &kMBAudioBaseVolumeKey, @(base), OBJC_ASSOCIATION_RETAIN);
     MBTrackPlayer(player);
     ((void(*)(id,SEL,float))gMBAudioAVRendererSetVolume)(
-        player, selector, base * MBCurrentGain());
+        player, selector, MBOutputVolume(player, base));
 }
 
 static void MBAVPlayerPlay(id player, SEL selector) {
@@ -179,7 +290,22 @@ static void MBInstallAudioHooks(void) {
             // Refresh the shared suite before sampling its new gain value.
             [NSUserDefaults.lcSharedDefaults synchronize];
             float gain = MBCurrentGain();
-            if (fabsf(gain - gMBAudioLastAppliedGain) < 0.001f) return;
+            NSUserDefaults *defaults = NSUserDefaults.lcSharedDefaults;
+            NSInteger saved = [defaults integerForKey:[@"MediaBloomBoostV1." stringByAppendingString:gMBAudioGuest]];
+            int boost = [defaults boolForKey:@"MediaBloomAudioProbeEnabledV1"] ? (int)MAX(100, MIN(200, saved)) : 100;
+            int previous = atomic_exchange(&MBBoostPercent, boost);
+            BOOL changed = previous != boost || fabsf(gain - gMBAudioLastAppliedGain) >= 0.001f;
+            if (previous > 100 || boost > 100) {
+                for (id player in gMBAudioObjects.allObjects) {
+                    BOOL hadMix = NO;
+                    if ([player isKindOfClass:NSClassFromString(@"AVPlayer")]) {
+                        AVPlayerItem *item = [(AVPlayer *)player currentItem];
+                        hadMix = item && objc_getAssociatedObject(item, &MBMixKey) != nil;
+                    }
+                    if (MBUpdateBoostMix(player, boost) != hadMix) changed = YES;
+                }
+            }
+            if (!changed) return;
             gMBAudioLastAppliedGain = gain;
             for (id player in gMBAudioObjects.allObjects) {
                 MBSetOriginalVolume(player, MBRequestedBaseVolume(player));
