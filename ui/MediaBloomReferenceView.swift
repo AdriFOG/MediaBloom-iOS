@@ -239,7 +239,9 @@ struct MediaBloomReferenceView: View {
         // Move the bottom app card slightly up to clear the Home indicator.
         let heroHeight = contentWidth * (668.0 / 604.0) - 8
         let artistsHeight = max(112, contentWidth * (248.0 / 604.0) - 6)
-        let appsHeight = max(228, contentWidth * (508.0 / 604.0) - 20)
+        // Two 88 pt rows, 11 pt gap, selection ring and panel header/footer.
+        let minimumAppsHeight: CGFloat = homeTiles.count > 3 ? 256 : 228
+        let appsHeight = max(minimumAppsHeight, contentWidth * (508.0 / 604.0) - 20)
         let totalHeight = 40 + heroHeight + artistsHeight + appsHeight + 24
         return ScrollView(.vertical, showsIndicators: false) {
             HStack(alignment: .top, spacing: 8) {
