@@ -31,6 +31,17 @@ assert b"BloomBoxMediaEdition" in host
 assert "MPVolumeView" not in tweak
 assert "outputVolume" not in tweak
 
+# A packed static callback aggregate causes an unaligned pointer relocation on arm64.
+# Initialize callback pointers through local volatile stores; the API receives
+# the same struct and original callback functions.
+assert "MTAudioProcessingTapCallbacks callbacks = {0};" in tweak
+assert "volatile MTAudioProcessingTapCallbacks *fields = &callbacks;" in tweak
+for field, callback in (("init", "MBInitBoost"), ("finalize", "MBFreeBoost"),
+                        ("prepare", "MBPrepareBoost"), ("process", "MBProcessBoost")):
+    assert f"fields->{field} = {callback};" in tweak
+assert "MBCreateTap(NULL, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap)" in tweak
+
+
 # More noticeable perceptual attenuation without ever amplifying.
 def gain(x):
     return 0.0 if x <= 0.0 else x**2.6

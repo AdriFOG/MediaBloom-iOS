@@ -139,8 +139,16 @@ static BOOL MBUpdateBoostMix(id player, int percent) {
         MBCreateTap = (__typeof__(MBCreateTap))dlsym(lib, "MTAudioProcessingTapCreate");
     });
     if (!MBReadSource || !MBStorage || !MBCreateTap) return NO;
-    MTAudioProcessingTapCallbacks callbacks = { kMTAudioProcessingTapCallbacksVersion_0,
-        NULL, MBInitBoost, MBFreeBoost, MBPrepareBoost, NULL, MBProcessBoost };
+    // MediaToolbox's callback struct uses a packed ABI. A constant aggregate
+    // can put unaligned function-pointer relocations into Mach-O __const.
+    // Write the actual callbacks into a local struct at runtime instead.
+    MTAudioProcessingTapCallbacks callbacks = {0};
+    volatile MTAudioProcessingTapCallbacks *fields = &callbacks;
+    fields->version = kMTAudioProcessingTapCallbacksVersion_0;
+    fields->init = MBInitBoost;
+    fields->finalize = MBFreeBoost;
+    fields->prepare = MBPrepareBoost;
+    fields->process = MBProcessBoost;
     MTAudioProcessingTapRef tap = NULL;
     if (MBCreateTap(NULL, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap) != noErr || !tap) return NO;
     AVMutableAudioMixInputParameters *params = [NSClassFromString(@"AVMutableAudioMixInputParameters")
