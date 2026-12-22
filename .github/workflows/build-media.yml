@@ -152,7 +152,22 @@ jobs:
           PY
 
       - name: Restore pinned runtime and SideStore dependencies
-        run: python3 Scripts/fetch-bundled-dependencies.py
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import json, pathlib, urllib.request
+          path = pathlib.Path("Scripts/bundled-dependencies.json")
+          manifest = json.loads(path.read_text())
+          spec = manifest["tmp/SideStore.ipa"]
+          expected = "f69c34af4075e6356852d0d2385bd7ad64c5e24c822f8dbdd1359e4325ca41f8"
+          with urllib.request.urlopen("https://api.github.com/repos/LiveContainer/SideStore/releases/tags/nightly", timeout=30) as response:
+              asset = next(a for a in json.load(response)["assets"] if a["browser_download_url"] == spec["url"])
+          if asset["digest"] != "sha256:" + expected:
+              raise ValueError("SideStore nightly changed: " + str(asset["digest"]))
+          spec["sha256"] = expected
+          path.write_text(json.dumps(manifest))
+          PY
+          python3 Scripts/fetch-bundled-dependencies.py
 
       - name: Install Rust compiler for iOS pairing component
         uses: dtolnay/rust-toolchain@stable
