@@ -775,6 +775,8 @@ struct MediaBloomReferenceView: View {
                         .blur(radius: CGFloat(max(0, min(40, wallpaperBlur))), opaque: true)
                         .overlay(Color.black.opacity(0.10))
                 }
+            } else if backgroundHex.uppercased() == "0E0F11" {
+                MBLauncherAurora()
             }
         }
         .ignoresSafeArea()
@@ -1015,5 +1017,44 @@ private struct MBMediaLibraryPicker: View {
         }
         .navigationViewStyle(.stack)
         .preferredColorScheme(.light)
+    }
+}
+
+private struct MBLauncherAurora: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+    @State private var shifted = false
+
+    var body: some View {
+        GeometryReader { proxy in
+            let w = proxy.size.width
+            let h = proxy.size.height
+            let diameter = max(w, h) * 1.45
+            let moving = phase == .active && !reduceMotion
+            ZStack {
+                LinearGradient(colors: [Color(red: 0.34, green: 0.12, blue: 0.65),
+                                        Color(red: 0.48, green: 0.21, blue: 0.86),
+                                        Color(red: 0.15, green: 0.12, blue: 0.48)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                glow(Color(red: 1, green: 0.32, blue: 0.69), diameter)
+                    .position(x: w * (shifted ? 0.85 : 0.12), y: h * (shifted ? 0.40 : 0.08))
+                    .animation(moving ? .easeInOut(duration: 10).repeatForever() : nil, value: shifted)
+                glow(Color(red: 0.12, green: 0.52, blue: 1), diameter)
+                    .position(x: w * (shifted ? 0.10 : 0.90), y: h * (shifted ? 0.62 : 0.93))
+                    .animation(moving ? .easeInOut(duration: 13).repeatForever() : nil, value: shifted)
+            }
+            .frame(width: w, height: h)
+            .clipped()
+            .onAppear { shifted = moving }
+            .onChange(of: moving) { shifted = $0 }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func glow(_ color: Color, _ diameter: CGFloat) -> some View {
+        RadialGradient(colors: [color, color.opacity(0)], center: .center,
+                       startRadius: 0, endRadius: diameter / 2)
+            .frame(width: diameter, height: diameter)
     }
 }
