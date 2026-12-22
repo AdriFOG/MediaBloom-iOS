@@ -612,6 +612,37 @@ struct MBIndividualAudioSheet: View {
 
     private func t(_ es: String, _ en: String) -> String { english ? en : es }
 
+    @State private var boost = 100.0
+    private var boostKey: String { "MediaBloomBoostV1." + app.id.lowercased() }
+
+    private var boostSection: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text(t("Refuerzo", "Boost")).font(.headline)
+                Spacer()
+                Text("\(Int(boost))%").monospacedDigit()
+            }
+            Slider(value: $boost, in: 100...200, step: 5)
+                .tint(accent)
+                .accessibilityLabel(t("Refuerzo", "Boost"))
+                .accessibilityValue("\(Int(boost))%")
+                .onChange(of: boost) { value in
+                    let shared = LCUtils.appGroupUserDefault
+                    shared.set(Int(value), forKey: boostKey)
+                    shared.synchronize()
+                }
+            Text(t("Empieza con el volumen bajo. En streaming, el refuerzo solo funciona si queda margen. El 200 % completo requiere un archivo local compatible.",
+                   "Start at low volume. Streaming boost requires available headroom. Full 200% gain requires a compatible local file."))
+                .font(.footnote).foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(t("Restablecer al 100 %", "Reset to 100%")) { boost = 100 }
+                .disabled(boost == 100)
+        }
+        .onAppear {
+            boost = Double(max(100, min(200, LCUtils.appGroupUserDefault.integer(forKey: boostKey))))
+        }
+    }
+
     private var currentVolume: Double {
         model.apps.first(where: { $0.id == app.id })?.volume ?? app.volume
     }
@@ -672,13 +703,18 @@ struct MBIndividualAudioSheet: View {
 
     var body: some View {
         NavigationView {
-            VStack(spacing: 16) {
-                guestIcon
-                Text(app.name).font(.headline)
-                controlSection
-                Spacer(minLength: 0)
+            ScrollView {
+                VStack(spacing: 16) {
+                    guestIcon
+                    Text(app.name).font(.headline)
+                    controlSection
+                    if audioEnabled && app.volumeAvailable {
+                        Divider()
+                        boostSection
+                    }
+                }
+                .padding(24)
             }
-            .padding(24)
             .navigationTitle(t("Audio de app", "App audio"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
